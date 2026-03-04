@@ -3,7 +3,7 @@ import { getAllDocuments, createDocument } from '@/lib/documents';
 
 export async function GET() {
     try {
-        const docs = getAllDocuments();
+        const docs = await getAllDocuments();
         return NextResponse.json({ status: 'success', documents: docs });
     } catch (error) {
         return NextResponse.json(
@@ -50,7 +50,7 @@ export async function POST(request) {
             );
         }
 
-        const doc = createDocument({ name, html: documentHtml, slug });
+        const doc = await createDocument({ name, html: documentHtml, slug });
 
         const protocol = request.headers.get('x-forwarded-proto') || 'http';
         const host = request.headers.get('host') || 'localhost:3000';

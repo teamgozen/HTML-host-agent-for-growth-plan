@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
-  const doc = getDocumentBySlug(slug);
+  const doc = await getDocumentBySlug(slug);
   if (!doc) return { title: 'Document Not Found' };
   return {
     title: `${doc.name} — Growth Plan`,
@@ -13,7 +13,7 @@ export async function generateMetadata({ params }) {
 
 export default async function DocumentPage({ params }) {
   const { slug } = await params;
-  const doc = getDocumentBySlug(slug);
+  const doc = await getDocumentBySlug(slug);
 
   if (!doc) {
     notFound();

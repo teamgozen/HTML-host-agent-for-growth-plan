@@ -4,7 +4,7 @@ import { getDocumentById, deleteDocument, updateDocument } from '@/lib/documents
 export async function GET(request, { params }) {
     try {
         const { id } = await params;
-        const doc = getDocumentById(id);
+        const doc = await getDocumentById(id);
         if (!doc) {
             return NextResponse.json(
                 { status: 'error', message: 'Document not found' },
@@ -23,7 +23,7 @@ export async function GET(request, { params }) {
 export async function DELETE(request, { params }) {
     try {
         const { id } = await params;
-        const deleted = deleteDocument(id);
+        const deleted = await deleteDocument(id);
         if (!deleted) {
             return NextResponse.json(
                 { status: 'error', message: 'Document not found' },
@@ -46,7 +46,7 @@ export async function PATCH(request, { params }) {
     try {
         const { id } = await params;
         const body = await request.json();
-        const updated = updateDocument(id, body);
+        const updated = await updateDocument(id, body);
         if (!updated) {
             return NextResponse.json(
                 { status: 'error', message: 'Document not found' },
