@@ -135,7 +135,7 @@ export default async function DocumentPage({ params }) {
 
       <header className="doc-page-header">
         <div className="doc-page-header-left">
-          <div className="doc-page-logo">G</div>
+          <img className="doc-page-logo" src="/gozen-logo.png" alt="Gozen" />
           <h1>{doc.name}</h1>
         </div>
         <span className="doc-page-badge">Personalized Growth Plan</span>

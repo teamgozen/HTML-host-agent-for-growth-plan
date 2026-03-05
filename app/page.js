@@ -95,6 +95,11 @@ export default function Dashboard() {
     });
   };
 
+  const handleLogout = async () => {
+    await fetch('/api/auth', { method: 'DELETE' });
+    window.location.href = '/login';
+  };
+
   const filtered = documents.filter(
     (d) =>
       d.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -119,7 +124,7 @@ export default function Dashboard() {
       {/* Top Nav */}
       <nav className="top-nav">
         <div className="nav-brand">
-          <div className="nav-logo">G</div>
+          <img className="nav-logo" src="/gozen-logo.png" alt="Gozen" />
           <div>
             <div className="nav-title">Document Hub</div>
             <div className="nav-subtitle">Growth Plan Manager</div>
@@ -128,6 +133,9 @@ export default function Dashboard() {
         <div className="nav-actions">
           <button className="btn btn-primary" onClick={() => setShowModal(true)}>
             <span>＋</span> New Document
+          </button>
+          <button className="btn btn-ghost" onClick={handleLogout} title="Logout">
+            🚪 Logout
           </button>
         </div>
       </nav>
