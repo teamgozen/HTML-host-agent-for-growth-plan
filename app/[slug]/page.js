@@ -69,14 +69,30 @@ export default async function DocumentPage({ params }) {
               letter-spacing: -0.3px;
             }
             .doc-page-badge {
-              background: rgba(255,255,255,0.15);
-              color: #fff;
-              padding: 6px 16px;
-              border-radius: 20px;
-              font-size: 12px;
-              font-weight: 500;
-              backdrop-filter: blur(10px);
-              border: 1px solid rgba(255,255,255,0.2);
+              background: #ffffff;
+              color: #4f46e5;
+              padding: 10px 24px;
+              border-radius: 25px;
+              font-size: 14px;
+              font-weight: 600;
+              border: none;
+              cursor: pointer;
+              transition: all 0.3s ease;
+              box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+              text-transform: none;
+              letter-spacing: 0.3px;
+            }
+            .doc-page-badge:hover {
+              transform: translateY(-2px) scale(1.05);
+              box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+              background: #f0edff;
+            }
+            .doc-page-badge a {
+              color: inherit;
+              text-decoration: none;
+              display: inline-block;
+              width: 100%;
+              height: 100%;
             }
             .doc-page-container {
               max-width: 1100px;
@@ -138,7 +154,7 @@ export default async function DocumentPage({ params }) {
           <img className="doc-page-logo" src="/gozen-logo.png" alt="Gozen" />
           <h1>{doc.name}</h1>
         </div>
-        <span className="doc-page-badge">Personalized Growth Plan</span>
+        <span className="doc-page-badge"><a href='https://calendly.com/ambi-gozen/30min' target='_blank' rel='noopener noreferrer'>📅 Book a Demo</a></span>
       </header>
 
       <main className="doc-page-container">
