@@ -43,6 +43,9 @@ export default async function DocumentPage({ params }) {
               align-items: center;
               justify-content: space-between;
               box-shadow: 0 4px 20px rgba(31, 74, 204, 0.3);
+              position: sticky;
+              top: 0;
+              z-index: 1000;
             }
             .doc-page-header-left {
               display: flex;
@@ -154,7 +157,7 @@ export default async function DocumentPage({ params }) {
           <img className="doc-page-logo" src="/gozen-logo.png" alt="Gozen" />
           <h1>{doc.name}</h1>
         </div>
-        <span className="doc-page-badge"><a href='https://calendly.com/ambi-gozen/30min' target='_blank' rel='noopener noreferrer'>📅 Book a Demo</a></span>
+        <span className="doc-page-badge"><a href='https://calendly.com/ambi-gozen/30min' target='_blank' rel='noopener noreferrer'>📅 Book a Free Consultation</a></span>
       </header>
 
       <main className="doc-page-container">
@@ -173,7 +176,7 @@ export default async function DocumentPage({ params }) {
 
       <footer className="doc-page-footer">
         <p>
-          Powered by <a href="#">Gozen.io</a> &bull; Confidential Document
+          Powered by <a href="https://gozen.io" target='_blank' rel='noopener noreferrer'>Gozen.io</a> &bull; Confidential Document
         </p>
       </footer>
     </div>
