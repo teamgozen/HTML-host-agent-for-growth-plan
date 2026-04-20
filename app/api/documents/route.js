@@ -16,7 +16,7 @@ export async function GET() {
 export async function POST(request) {
     try {
         const body = await request.json();
-        const { name, documentHtml, hostpath } = body;
+        const { name, documentHtml, hostpath, email, linkedinUrl } = body;
 
         if (!name || !documentHtml || !hostpath) {
             return NextResponse.json(
@@ -50,7 +50,7 @@ export async function POST(request) {
             );
         }
 
-        const doc = await createDocument({ name, html: documentHtml, slug });
+        const doc = await createDocument({ name, html: documentHtml, slug, email, linkedinUrl });
 
         const protocol = request.headers.get('x-forwarded-proto') || 'http';
         const host = request.headers.get('host') || 'localhost:3000';
@@ -65,6 +65,8 @@ export async function POST(request) {
                     id: doc.id,
                     name: doc.name,
                     slug: doc.slug,
+                    email: doc.email || null,
+                    linkedinUrl: doc.linkedinUrl || null,
                     createdAt: doc.createdAt,
                     updatedAt: doc.updatedAt,
                 },

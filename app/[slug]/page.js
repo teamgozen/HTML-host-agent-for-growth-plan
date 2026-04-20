@@ -1,5 +1,6 @@
 import { getDocumentBySlug } from '@/lib/documents';
 import { notFound } from 'next/navigation';
+import Tracker from './tracker';
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
@@ -27,6 +28,7 @@ export default async function DocumentPage({ params }) {
 
   return (
     <div className="doc-page-wrapper">
+      <Tracker slug={slug} />
       <style
         dangerouslySetInnerHTML={{
           __html: `

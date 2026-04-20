@@ -1,13 +1,54 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+
+function formatDuration(seconds) {
+  if (!seconds || seconds === 0) return '0s';
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  if (m === 0) return `${s}s`;
+  return `${m}m ${s}s`;
+}
+
+function timeAgo(dateStr) {
+  if (!dateStr) return '—';
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return `${Math.floor(days / 7)}w ago`;
+}
 
 export default function Dashboard() {
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [showPreview, setShowPreview] = useState(null);
+  const [previewHtml, setPreviewHtml] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [showAnalytics, setShowAnalytics] = useState(null);
+  const [analyticsData, setAnalyticsData] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsMap, setAnalyticsMap] = useState({});
+  const [teamMembers, setTeamMembers] = useState([]);
+  const [showTeamModal, setShowTeamModal] = useState(false);
+  const [newMemberName, setNewMemberName] = useState('');
+  const [showNotes, setShowNotes] = useState(null);
+  const [notes, setNotes] = useState([]);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [newNote, setNewNote] = useState('');
+  const [notesMap, setNotesMap] = useState({});
+  const [openMenuId, setOpenMenuId] = useState(null);
   const [search, setSearch] = useState('');
+  const [filterAssignee, setFilterAssignee] = useState('');
+  const [filterDate, setFilterDate] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
   const [toast, setToast] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -33,9 +74,154 @@ export default function Dashboard() {
     }
   }, [showToast]);
 
+  const fetchAnalyticsSummary = useCallback(async () => {
+    try {
+      const res = await fetch('/api/analytics');
+      const data = await res.json();
+      if (data.analytics) {
+        const map = {};
+        data.analytics.forEach((a) => {
+          map[a.slug] = a;
+        });
+        setAnalyticsMap(map);
+      }
+    } catch {}
+  }, []);
+
+  const fetchTeam = useCallback(async () => {
+    try {
+      const res = await fetch('/api/team');
+      const data = await res.json();
+      setTeamMembers(data.members || []);
+    } catch {}
+  }, []);
+
+  const fetchNotesPreviews = useCallback(async () => {
+    try {
+      const res = await fetch('/api/notes');
+      const data = await res.json();
+      if (data.previews) {
+        const map = {};
+        data.previews.forEach((p) => { map[p.docId] = p; });
+        setNotesMap(map);
+      }
+    } catch {}
+  }, []);
+
+  const addTeamMember = async () => {
+    if (!newMemberName.trim()) return;
+    try {
+      const res = await fetch('/api/team', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newMemberName.trim() }),
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        showToast(`Added ${data.member.name} to team`);
+        setNewMemberName('');
+        fetchTeam();
+      } else {
+        showToast(data.message || 'Failed to add', 'error');
+      }
+    } catch {
+      showToast('Error adding team member', 'error');
+    }
+  };
+
+  const removeTeamMember = async (id, name) => {
+    if (!confirm(`Remove "${name}" from team?`)) return;
+    try {
+      const res = await fetch(`/api/team?id=${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.status === 'success') {
+        showToast(`Removed ${name}`);
+        fetchTeam();
+      } else {
+        showToast('Failed to remove', 'error');
+      }
+    } catch {
+      showToast('Error removing member', 'error');
+    }
+  };
+
+  const openNotes = async (doc) => {
+    setShowNotes(doc);
+    setOpenMenuId(null);
+    setNotesLoading(true);
+    setNotes([]);
+    setNewNote('');
+    try {
+      const res = await fetch(`/api/notes?docId=${doc.id}`);
+      const data = await res.json();
+      setNotes(data.notes || []);
+    } catch {
+      showToast('Failed to load notes', 'error');
+    } finally {
+      setNotesLoading(false);
+    }
+  };
+
+  const addNote = async () => {
+    if (!showNotes || !newNote.trim()) return;
+    try {
+      const res = await fetch('/api/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId: showNotes.id, text: newNote.trim() }),
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        setNotes([data.note, ...notes]);
+        setNewNote('');
+        fetchNotesPreviews();
+      } else {
+        showToast('Failed to add note', 'error');
+      }
+    } catch {
+      showToast('Error adding note', 'error');
+    }
+  };
+
+  const deleteNote = async (noteId) => {
+    try {
+      const res = await fetch(`/api/notes?id=${noteId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.status === 'success') {
+        setNotes(notes.filter((n) => n.id !== noteId));
+        fetchNotesPreviews();
+      }
+    } catch {
+      showToast('Error deleting note', 'error');
+    }
+  };
+
+  const openAnalytics = async (doc) => {
+    setShowAnalytics(doc);
+    setAnalyticsLoading(true);
+    setAnalyticsData(null);
+    try {
+      const res = await fetch(`/api/analytics/${doc.slug}`);
+      const data = await res.json();
+      setAnalyticsData(data);
+    } catch {
+      showToast('Failed to load analytics', 'error');
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
   useEffect(() => {
-    fetchDocuments();
-  }, [fetchDocuments]);
+    Promise.all([fetchDocuments(), fetchAnalyticsSummary(), fetchTeam(), fetchNotesPreviews()]);
+  }, [fetchDocuments, fetchAnalyticsSummary, fetchTeam, fetchNotesPreviews]);
+
+  useEffect(() => {
+    const handleClickOutside = () => setOpenMenuId(null);
+    if (openMenuId) {
+      document.addEventListener('click', handleClickOutside);
+      return () => document.removeEventListener('click', handleClickOutside);
+    }
+  }, [openMenuId]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -88,6 +274,21 @@ export default function Dashboard() {
     }
   };
 
+  const openPreview = async (doc) => {
+    setShowPreview(doc);
+    setPreviewLoading(true);
+    setPreviewHtml('');
+    try {
+      const res = await fetch(`/api/documents/${doc.id}`);
+      const data = await res.json();
+      setPreviewHtml(data.document?.html || '<p>No content</p>');
+    } catch {
+      setPreviewHtml('<p>Failed to load preview</p>');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
   const copyLink = (slug) => {
     const url = `${window.location.origin}/${slug}`;
     navigator.clipboard.writeText(url).then(() => {
@@ -95,16 +296,86 @@ export default function Dashboard() {
     });
   };
 
+  const [assignPopup, setAssignPopup] = useState(null);
+  const [assignName, setAssignName] = useState('');
+
+  const openAssignPopup = (doc) => {
+    setAssignPopup(doc);
+    setAssignName(doc.assignedTo || '');
+  };
+
+  const handleAssign = async () => {
+    if (!assignPopup) return;
+    try {
+      const res = await fetch(`/api/documents/${assignPopup.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignedTo: assignName.trim() }),
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        showToast(assignName.trim() ? `Assigned to ${assignName.trim()}` : 'Assignment removed');
+        setAssignPopup(null);
+        setAssignName('');
+        fetchDocuments();
+      } else {
+        showToast('Failed to assign', 'error');
+      }
+    } catch {
+      showToast('Error assigning lead', 'error');
+    }
+  };
+
   const handleLogout = async () => {
     await fetch('/api/auth', { method: 'DELETE' });
     window.location.href = '/login';
   };
 
-  const filtered = documents.filter(
-    (d) =>
-      d.name.toLowerCase().includes(search.toLowerCase()) ||
-      d.slug.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = documents
+    .filter((d) => {
+      const matchesSearch =
+        d.name.toLowerCase().includes(search.toLowerCase()) ||
+        d.slug.toLowerCase().includes(search.toLowerCase()) ||
+        (d.assignedTo && d.assignedTo.toLowerCase().includes(search.toLowerCase()));
+      const matchesAssignee =
+        !filterAssignee ||
+        (filterAssignee === '__unassigned__' ? !d.assignedTo : d.assignedTo === filterAssignee);
+
+      let matchesDate = true;
+      if (filterDate) {
+        const created = new Date(d.createdAt);
+        const now = new Date();
+        if (filterDate === 'today') {
+          matchesDate = created.toDateString() === now.toDateString();
+        } else if (filterDate === '7days') {
+          const cutoff = new Date();
+          cutoff.setDate(cutoff.getDate() - 7);
+          matchesDate = created >= cutoff;
+        } else if (filterDate === '30days') {
+          const cutoff = new Date();
+          cutoff.setDate(cutoff.getDate() - 30);
+          matchesDate = created >= cutoff;
+        } else if (filterDate === 'custom') {
+          if (dateFrom) matchesDate = created >= new Date(dateFrom);
+          if (dateTo) matchesDate = matchesDate && created <= new Date(dateTo + 'T23:59:59');
+        }
+      }
+
+      return matchesSearch && matchesAssignee && matchesDate;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'newest') return new Date(b.createdAt) - new Date(a.createdAt);
+      if (sortBy === 'oldest') return new Date(a.createdAt) - new Date(b.createdAt);
+      if (sortBy === 'views-desc') {
+        return (analyticsMap[b.slug]?.totalViews || 0) - (analyticsMap[a.slug]?.totalViews || 0);
+      }
+      if (sortBy === 'views-asc') {
+        return (analyticsMap[a.slug]?.totalViews || 0) - (analyticsMap[b.slug]?.totalViews || 0);
+      }
+      if (sortBy === 'name-asc') return a.name.localeCompare(b.name);
+      if (sortBy === 'name-desc') return b.name.localeCompare(a.name);
+      return 0;
+    });
 
   const recentCount = documents.filter((d) => {
     const created = new Date(d.createdAt);
@@ -131,6 +402,9 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="nav-actions">
+          <button className="btn btn-ghost" onClick={() => setShowTeamModal(true)} title="Manage Team">
+            👥 Team
+          </button>
           <button className="btn btn-primary" onClick={() => setShowModal(true)}>
             <span>＋</span> New Document
           </button>
@@ -160,9 +434,11 @@ export default function Dashboard() {
             <div className="stat-label">Last 7 Days</div>
           </div>
           <div className="stat-card">
-            <div className="stat-icon orange">🔗</div>
-            <div className="stat-value">{documents.length}</div>
-            <div className="stat-label">Active Links</div>
+            <div className="stat-icon orange">👁</div>
+            <div className="stat-value">
+              {Object.values(analyticsMap).reduce((s, a) => s + a.totalViews, 0)}
+            </div>
+            <div className="stat-label">Total Views</div>
           </div>
         </div>
 
@@ -178,15 +454,75 @@ export default function Dashboard() {
             <input
               type="text"
               className="search-input"
-              placeholder="Search by name or path..."
+              placeholder="Search by name, path, or assignee..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <button className="btn btn-ghost" onClick={fetchDocuments}>
+          <select
+            className="toolbar-select"
+            value={filterAssignee}
+            onChange={(e) => setFilterAssignee(e.target.value)}
+          >
+            <option value="">All Assignees</option>
+            <option value="__unassigned__">Unassigned</option>
+            {teamMembers.map((m) => (
+              <option key={m.id} value={m.name}>{m.name}</option>
+            ))}
+          </select>
+          <select
+            className="toolbar-select"
+            value={filterDate}
+            onChange={(e) => setFilterDate(e.target.value)}
+          >
+            <option value="">All Time</option>
+            <option value="today">Today</option>
+            <option value="7days">Last 7 Days</option>
+            <option value="30days">Last 30 Days</option>
+            <option value="custom">Custom Range</option>
+          </select>
+          <select
+            className="toolbar-select"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+          >
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+            <option value="views-desc">Most Views</option>
+            <option value="views-asc">Least Views</option>
+            <option value="name-asc">Name A-Z</option>
+            <option value="name-desc">Name Z-A</option>
+          </select>
+          <button className="btn btn-ghost" onClick={() => { fetchDocuments(); fetchAnalyticsSummary(); }}>
             ↻ Refresh
           </button>
         </div>
+        {filterDate === 'custom' && (
+          <div className="toolbar-date-range">
+            <label className="date-range-label">From:</label>
+            <input
+              type="date"
+              className="toolbar-date-input"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+            <label className="date-range-label">To:</label>
+            <input
+              type="date"
+              className="toolbar-date-input"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+            {(dateFrom || dateTo) && (
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => { setDateFrom(''); setDateTo(''); }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Table */}
         {loading ? (
@@ -221,9 +557,13 @@ export default function Dashboard() {
               <thead>
                 <tr>
                   <th>Name</th>
+                  <th>Assigned To</th>
                   <th>Path</th>
+                  <th>Views</th>
+                  <th>Unique IPs</th>
+                  <th>Avg. Time</th>
+                  <th>Last Viewed</th>
                   <th>Created</th>
-                  <th>Updated</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -231,10 +571,75 @@ export default function Dashboard() {
                 {filtered.map((doc) => (
                   <tr key={doc.id}>
                     <td>
-                      <span className="doc-name">{doc.name}</span>
+                      <div className="doc-name-cell">
+                        <div className="doc-name-row">
+                          <span className="doc-name">{doc.name}</span>
+                          {doc.email && (
+                            <a href={`mailto:${doc.email}`} className="doc-contact-icon" title={doc.email}>✉</a>
+                          )}
+                          {doc.linkedinUrl && (
+                            <a href={doc.linkedinUrl} target="_blank" rel="noopener noreferrer" className="doc-contact-icon linkedin" title="LinkedIn">in</a>
+                          )}
+                        </div>
+                        {notesMap[doc.id] && (
+                          <span
+                            className="doc-note-preview"
+                            onClick={() => openNotes(doc)}
+                            title={notesMap[doc.id].latestNote}
+                          >
+                            📝 {notesMap[doc.id].latestNote.length > 40
+                              ? notesMap[doc.id].latestNote.substring(0, 40) + '…'
+                              : notesMap[doc.id].latestNote}
+                            {notesMap[doc.id].count > 1 && (
+                              <span className="doc-note-count">+{notesMap[doc.id].count - 1}</span>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      {doc.assignedTo ? (
+                        <span className="assigned-badge" onClick={() => openAssignPopup(doc)}>
+                          👤 {doc.assignedTo}
+                        </span>
+                      ) : (
+                        <button
+                          className="btn btn-ghost btn-sm assign-btn"
+                          onClick={() => openAssignPopup(doc)}
+                        >
+                          + Assign
+                        </button>
+                      )}
                     </td>
                     <td>
                       <span className="doc-slug">/{doc.slug}</span>
+                    </td>
+                    <td>
+                      <span className={`analytics-badge views${
+                        (analyticsMap[doc.slug]?.totalViews || 0) >= 10 ? ' hot' :
+                        (analyticsMap[doc.slug]?.totalViews || 0) >= 3 ? ' warm' : ''
+                      }`}>
+                        {analyticsMap[doc.slug]?.totalViews || 0}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="analytics-badge ips">
+                        {analyticsMap[doc.slug]?.uniqueVisitors || 0}
+                      </span>
+                    </td>
+                    <td>
+                      <span className="analytics-badge time">
+                        {formatDuration(analyticsMap[doc.slug]?.avgTimeOnPage || 0)}
+                      </span>
+                    </td>
+                    <td>
+                      {analyticsMap[doc.slug]?.lastViewedAt ? (
+                        <span className="last-viewed-badge" title={new Date(analyticsMap[doc.slug].lastViewedAt).toLocaleString()}>
+                          {timeAgo(analyticsMap[doc.slug].lastViewedAt)}
+                        </span>
+                      ) : (
+                        <span className="last-viewed-badge none">Never</span>
+                      )}
                     </td>
                     <td>
                       <span className="doc-date">
@@ -246,46 +651,50 @@ export default function Dashboard() {
                       </span>
                     </td>
                     <td>
-                      <span className="doc-date">
-                        {new Date(doc.updatedAt).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
-                      </span>
-                    </td>
-                    <td>
                       <div className="doc-actions">
                         <button
                           className="btn btn-ghost btn-sm"
-                          onClick={() =>
-                            window.open(`/${doc.slug}`, '_blank')
-                          }
+                          onClick={() => window.open(`/${doc.slug}`, '_blank')}
                           title="Open document"
                         >
-                          🔗 Open
+                          🔗
                         </button>
                         <button
                           className="btn btn-ghost btn-sm"
                           onClick={() => copyLink(doc.slug)}
                           title="Copy link"
                         >
-                          📋 Copy
+                          📋
                         </button>
-                        <button
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => setShowPreview(doc)}
-                          title="Preview"
-                        >
-                          👁 Preview
-                        </button>
-                        <button
-                          className="btn btn-danger btn-sm"
-                          onClick={() => handleDelete(doc.id, doc.name)}
-                          title="Delete"
-                        >
-                          🗑
-                        </button>
+                        <div className="kebab-menu-wrapper">
+                          <button
+                            className="btn btn-ghost btn-sm kebab-btn"
+                            onClick={(e) => { e.stopPropagation(); setOpenMenuId(openMenuId === doc.id ? null : doc.id); }}
+                            title="More actions"
+                          >
+                            ⋮
+                          </button>
+                          {openMenuId === doc.id && (
+                            <div className="kebab-dropdown">
+                              <button onClick={() => { openNotes(doc); }}>
+                                📝 Notes
+                              </button>
+                              <button onClick={() => { openPreview(doc); setOpenMenuId(null); }}>
+                                👁 Preview
+                              </button>
+                              <button onClick={() => { openAnalytics(doc); setOpenMenuId(null); }}>
+                                📊 Analytics
+                              </button>
+                              <button onClick={() => { openAssignPopup(doc); setOpenMenuId(null); }}>
+                                👤 Assign
+                              </button>
+                              <div className="kebab-divider"></div>
+                              <button className="kebab-danger" onClick={() => { handleDelete(doc.id, doc.name); setOpenMenuId(null); }}>
+                                🗑 Delete
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </td>
                   </tr>
@@ -402,10 +811,385 @@ export default function Dashboard() {
               </button>
             </div>
             <div className="modal-body">
-              <div
-                className="preview-frame"
-                dangerouslySetInnerHTML={{ __html: showPreview.html }}
-              />
+              {previewLoading ? (
+                <div className="empty-state" style={{ padding: '40px 0' }}>
+                  <div className="spinner" style={{ margin: '0 auto' }}></div>
+                </div>
+              ) : (
+                <div
+                  className="preview-frame"
+                  dangerouslySetInnerHTML={{ __html: previewHtml }}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Modal */}
+      {assignPopup && (
+        <div className="modal-overlay" onClick={() => setAssignPopup(null)}>
+          <div
+            className="modal assign-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2>Assign Lead</h2>
+              <button
+                className="modal-close"
+                onClick={() => setAssignPopup(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              <p className="assign-doc-name">
+                Document: <strong>{assignPopup.name}</strong>
+              </p>
+              <div className="form-group">
+                <label className="form-label">Assign To</label>
+                {teamMembers.length > 0 ? (
+                  <div className="assign-select-wrapper">
+                    <select
+                      className="form-select"
+                      value={assignName}
+                      onChange={(e) => setAssignName(e.target.value)}
+                    >
+                      <option value="">— Select a person —</option>
+                      {teamMembers.map((m) => (
+                        <option key={m.id} value={m.name}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="assign-empty-team">
+                    <p>No team members added yet.</p>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        setAssignPopup(null);
+                        setShowTeamModal(true);
+                      }}
+                    >
+                      👥 Add Team Members
+                    </button>
+                  </div>
+                )}
+                <p className="form-hint">
+                  Pick a team member or <button type="button" className="link-btn" onClick={() => { setAssignPopup(null); setShowTeamModal(true); }}>manage your team</button>
+                </p>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button
+                className="btn btn-ghost"
+                onClick={() => setAssignPopup(null)}
+              >
+                Cancel
+              </button>
+              {assignPopup.assignedTo && (
+                <button
+                  className="btn btn-danger"
+                  onClick={() => {
+                    setAssignName('');
+                    setTimeout(() => handleAssign(), 0);
+                  }}
+                >
+                  Unassign
+                </button>
+              )}
+              <button className="btn btn-primary" onClick={handleAssign}>
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Team Management Modal */}
+      {showTeamModal && (
+        <div className="modal-overlay" onClick={() => setShowTeamModal(false)}>
+          <div
+            className="modal team-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2>👥 Team Members</h2>
+              <button
+                className="modal-close"
+                onClick={() => setShowTeamModal(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="team-add-row">
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Enter name (e.g. Sarah, John)"
+                  value={newMemberName}
+                  onChange={(e) => setNewMemberName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') addTeamMember();
+                  }}
+                  autoFocus
+                />
+                <button className="btn btn-primary" onClick={addTeamMember}>
+                  Add
+                </button>
+              </div>
+
+              {teamMembers.length === 0 ? (
+                <div className="empty-state" style={{ padding: '30px 0' }}>
+                  <div className="empty-icon">👤</div>
+                  <div className="empty-title">No team members yet</div>
+                  <div className="empty-desc">Add people above to assign leads to them</div>
+                </div>
+              ) : (
+                <div className="team-list">
+                  {teamMembers.map((m) => (
+                    <div key={m.id} className="team-member-row">
+                      <div className="team-member-info">
+                        <span className="team-member-avatar">
+                          {m.name.charAt(0).toUpperCase()}
+                        </span>
+                        <span className="team-member-name">{m.name}</span>
+                      </div>
+                      <button
+                        className="btn btn-danger btn-sm"
+                        onClick={() => removeTeamMember(m.id, m.name)}
+                        title="Remove"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button
+                className="btn btn-ghost"
+                onClick={() => setShowTeamModal(false)}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Analytics Modal */}
+      {showAnalytics && (
+        <div
+          className="modal-overlay"
+          onClick={() => setShowAnalytics(null)}
+        >
+          <div
+            className="modal analytics-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2>📊 Analytics: {showAnalytics.name}</h2>
+              <button
+                className="modal-close"
+                onClick={() => setShowAnalytics(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              {analyticsLoading ? (
+                <div className="empty-state">
+                  <div className="spinner" style={{ margin: '0 auto' }}></div>
+                  <p style={{ marginTop: 12, color: 'var(--text-muted)' }}>Loading analytics...</p>
+                </div>
+              ) : analyticsData && analyticsData.summary ? (
+                <>
+                  <div className="analytics-summary-grid">
+                    <div className="analytics-summary-card">
+                      <div className="analytics-summary-value">{analyticsData.summary.totalViews}</div>
+                      <div className="analytics-summary-label">Total Views</div>
+                    </div>
+                    <div className="analytics-summary-card">
+                      <div className="analytics-summary-value">{analyticsData.summary.uniqueVisitors}</div>
+                      <div className="analytics-summary-label">Unique IPs</div>
+                    </div>
+                    <div className="analytics-summary-card">
+                      <div className="analytics-summary-value">{analyticsData.summary.uniqueSessions}</div>
+                      <div className="analytics-summary-label">Sessions</div>
+                    </div>
+                    <div className="analytics-summary-card">
+                      <div className="analytics-summary-value">{formatDuration(analyticsData.summary.totalTimeOnPage)}</div>
+                      <div className="analytics-summary-label">Total Read Time</div>
+                    </div>
+                    <div className="analytics-summary-card">
+                      <div className="analytics-summary-value">{formatDuration(analyticsData.summary.avgTimeOnPage)}</div>
+                      <div className="analytics-summary-label">Avg. Read Time</div>
+                    </div>
+                    <div className="analytics-summary-card">
+                      <div className="analytics-summary-value">
+                        {analyticsData.summary.lastViewedAt
+                          ? new Date(analyticsData.summary.lastViewedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                          : '—'}
+                      </div>
+                      <div className="analytics-summary-label">Last Viewed</div>
+                    </div>
+                  </div>
+
+                  {analyticsData.visitors && analyticsData.visitors.length > 0 ? (
+                    <>
+                      <h3 className="analytics-section-title">Visitors by IP</h3>
+                      <div className="analytics-visitors-list">
+                        {analyticsData.visitors.map((visitor, idx) => (
+                          <div key={idx} className="analytics-visitor-card">
+                            <div className="analytics-visitor-header">
+                              <div className="analytics-visitor-ip">
+                                <span className="analytics-ip-icon">🌐</span>
+                                <span>{visitor.ip}</span>
+                              </div>
+                              <div className="analytics-visitor-tags">
+                                <span className="analytics-tag">{visitor.browser}</span>
+                                <span className="analytics-tag">{visitor.device}</span>
+                              </div>
+                            </div>
+                            <div className="analytics-visitor-stats">
+                              <span>{visitor.visitCount} visit{visitor.visitCount !== 1 ? 's' : ''}</span>
+                              <span>·</span>
+                              <span>{formatDuration(visitor.totalTime)} total read time</span>
+                            </div>
+                            <div className="analytics-visits-timeline">
+                              {visitor.visits.map((visit, vIdx) => (
+                                <div key={vIdx} className="analytics-visit-row">
+                                  <span className="analytics-visit-dot"></span>
+                                  <span className="analytics-visit-time">
+                                    {new Date(visit.startedAt).toLocaleString('en-US', {
+                                      month: 'short', day: 'numeric',
+                                      hour: '2-digit', minute: '2-digit',
+                                    })}
+                                  </span>
+                                  <span className="analytics-visit-duration">
+                                    {formatDuration(visit.timeOnPage)}
+                                  </span>
+                                  {visit.isActive && (
+                                    <span className="analytics-active-badge">LIVE</span>
+                                  )}
+                                  {visit.referrer && (() => {
+                                    try {
+                                      return (
+                                        <span className="analytics-referrer" title={visit.referrer}>
+                                          via {new URL(visit.referrer).hostname}
+                                        </span>
+                                      );
+                                    } catch {
+                                      return null;
+                                    }
+                                  })()}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="empty-state" style={{ padding: '30px 0' }}>
+                      <div className="empty-icon">👀</div>
+                      <div className="empty-title">No views yet</div>
+                      <div className="empty-desc">Share the document link to start tracking views</div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="empty-state" style={{ padding: '30px 0' }}>
+                  <div className="empty-icon">👀</div>
+                  <div className="empty-title">No analytics data</div>
+                  <div className="empty-desc">Views will appear here once someone opens the document</div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Notes Modal */}
+      {showNotes && (
+        <div className="modal-overlay" onClick={() => setShowNotes(null)}>
+          <div
+            className="modal notes-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2>📝 Notes: {showNotes.name}</h2>
+              <button
+                className="modal-close"
+                onClick={() => setShowNotes(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="notes-input-row">
+                <textarea
+                  className="notes-textarea"
+                  placeholder="Write a note..."
+                  value={newNote}
+                  onChange={(e) => setNewNote(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      addNote();
+                    }
+                  }}
+                />
+                <button
+                  className="btn btn-primary"
+                  onClick={addNote}
+                  disabled={!newNote.trim()}
+                >
+                  Add
+                </button>
+              </div>
+
+              {notesLoading ? (
+                <div className="empty-state" style={{ padding: '30px 0' }}>
+                  <div className="spinner" style={{ margin: '0 auto' }}></div>
+                </div>
+              ) : notes.length === 0 ? (
+                <div className="empty-state" style={{ padding: '30px 0' }}>
+                  <div className="empty-icon">📝</div>
+                  <div className="empty-title">No notes yet</div>
+                  <div className="empty-desc">Add your first note above</div>
+                </div>
+              ) : (
+                <div className="notes-list">
+                  {notes.map((note) => (
+                    <div key={note.id} className="note-card">
+                      <div className="note-text">{note.text}</div>
+                      <div className="note-footer">
+                        <span className="note-time">
+                          {new Date(note.createdAt).toLocaleString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                        <button
+                          className="note-delete-btn"
+                          onClick={() => deleteNote(note.id)}
+                          title="Delete note"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
