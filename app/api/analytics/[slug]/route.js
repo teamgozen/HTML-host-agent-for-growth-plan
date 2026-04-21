@@ -21,14 +21,22 @@ export async function GET(request, { params }) {
           uniqueSessions: 0,
           totalTimeOnPage: 0,
           avgTimeOnPage: 0,
+          maxScrollPercent: 0,
+          avgScrollPercent: 0,
         },
         visitors: [],
       });
     }
 
-    const uniqueIPs = [...new Set(views.map((v) => v.ip))];
-    const uniqueSessions = [...new Set(views.map((v) => v.sessionId))];
-    const totalTime = views.reduce((sum, v) => sum + (v.timeOnPage || 0), 0);
+    const internalIPs = ['136.185.30.244', '49.206.118.254', '::1', '127.0.0.1'];
+    const externalViews = views.filter((v) => !internalIPs.includes(v.ip));
+    const statsViews = externalViews.length > 0 ? externalViews : [];
+
+    const uniqueIPs = [...new Set(statsViews.map((v) => v.ip))];
+    const uniqueSessions = [...new Set(statsViews.map((v) => v.sessionId))];
+    const totalTime = statsViews.reduce((sum, v) => sum + (v.timeOnPage || 0), 0);
+    const maxScroll = statsViews.length > 0 ? Math.max(...statsViews.map((v) => v.scrollPercent || 0)) : 0;
+    const avgScroll = statsViews.length > 0 ? Math.round(statsViews.reduce((s, v) => s + (v.scrollPercent || 0), 0) / statsViews.length) : 0;
 
     const visitorMap = new Map();
     for (const view of views) {
@@ -37,6 +45,7 @@ export async function GET(request, { params }) {
         visitorMap.set(key, {
           ip: view.ip,
           userAgent: view.userAgent,
+          isInternal: internalIPs.includes(view.ip),
           visits: [],
           totalTime: 0,
           visitCount: 0,
@@ -49,10 +58,12 @@ export async function GET(request, { params }) {
         endedAt: view.endedAt || null,
         lastHeartbeat: view.lastHeartbeat,
         timeOnPage: view.timeOnPage || 0,
+        scrollPercent: view.scrollPercent || 0,
         referrer: view.referrer || '',
         isActive: view.isActive,
       });
       visitor.totalTime += view.timeOnPage || 0;
+      visitor.maxScroll = Math.max(visitor.maxScroll || 0, view.scrollPercent || 0);
       visitor.visitCount += 1;
     }
 
@@ -67,13 +78,15 @@ export async function GET(request, { params }) {
       status: 'success',
       slug,
       summary: {
-        totalViews: views.length,
+        totalViews: statsViews.length,
         uniqueVisitors: uniqueIPs.length,
         uniqueSessions: uniqueSessions.length,
         totalTimeOnPage: Math.round(totalTime),
-        avgTimeOnPage: Math.round(totalTime / views.length),
-        lastViewedAt: views[0]?.startedAt,
-        firstViewedAt: views[views.length - 1]?.startedAt,
+        avgTimeOnPage: statsViews.length > 0 ? Math.round(totalTime / statsViews.length) : 0,
+        maxScrollPercent: maxScroll,
+        avgScrollPercent: avgScroll,
+        lastViewedAt: statsViews[0]?.startedAt || views[0]?.startedAt,
+        firstViewedAt: statsViews.length > 0 ? statsViews[statsViews.length - 1]?.startedAt : views[views.length - 1]?.startedAt,
       },
       visitors,
     });

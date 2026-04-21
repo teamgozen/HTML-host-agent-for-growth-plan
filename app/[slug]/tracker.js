@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 
-const HEARTBEAT_INTERVAL = 30_000; // 30 seconds
+const HEARTBEAT_INTERVAL = 30_000;
 
 function generateSessionId() {
   return (
@@ -12,6 +12,13 @@ function generateSessionId() {
   );
 }
 
+function getScrollPercent() {
+  const scrollTop = window.scrollY || document.documentElement.scrollTop;
+  const docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+  if (docHeight <= 0) return 100;
+  return Math.min(100, Math.round((scrollTop / docHeight) * 100));
+}
+
 export default function Tracker({ slug }) {
   const sessionIdRef = useRef(null);
   const activeTimeRef = useRef(0);
@@ -19,6 +26,7 @@ export default function Tracker({ slug }) {
   const visibleRef = useRef(true);
   const heartbeatRef = useRef(null);
   const tickRef = useRef(null);
+  const maxScrollRef = useRef(0);
 
   useEffect(() => {
     const sessionId = generateSessionId();
@@ -30,6 +38,7 @@ export default function Tracker({ slug }) {
         sessionId,
         eventType,
         timeOnPage: Math.round(activeTimeRef.current / 1000),
+        scrollPercent: maxScrollRef.current,
       };
       if (eventType === 'leave') {
         const blob = new Blob([JSON.stringify(payload)], {
@@ -47,6 +56,16 @@ export default function Tracker({ slug }) {
     };
 
     send('pageview');
+
+    const handleScroll = () => {
+      const current = getScrollPercent();
+      if (current > maxScrollRef.current) {
+        maxScrollRef.current = current;
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    handleScroll();
 
     tickRef.current = setInterval(() => {
       if (visibleRef.current) {
@@ -83,6 +102,7 @@ export default function Tracker({ slug }) {
     return () => {
       clearInterval(tickRef.current);
       clearInterval(heartbeatRef.current);
+      window.removeEventListener('scroll', handleScroll);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('beforeunload', handleBeforeUnload);
       send('leave');

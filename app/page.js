@@ -36,6 +36,7 @@ export default function Dashboard() {
   const [analyticsMap, setAnalyticsMap] = useState({});
   const [teamMembers, setTeamMembers] = useState([]);
   const [showTeamModal, setShowTeamModal] = useState(false);
+  const [showApiDocs, setShowApiDocs] = useState(false);
   const [newMemberName, setNewMemberName] = useState('');
   const [showNotes, setShowNotes] = useState(null);
   const [notes, setNotes] = useState([]);
@@ -402,6 +403,9 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="nav-actions">
+          <button className="btn btn-ghost" onClick={() => setShowApiDocs(true)} title="API Documentation">
+            { } API
+          </button>
           <button className="btn btn-ghost" onClick={() => setShowTeamModal(true)} title="Manage Team">
             👥 Team
           </button>
@@ -562,6 +566,7 @@ export default function Dashboard() {
                   <th>Views</th>
                   <th>Unique IPs</th>
                   <th>Avg. Time</th>
+                  <th>Read %</th>
                   <th>Last Viewed</th>
                   <th>Created</th>
                   <th>Actions</th>
@@ -575,7 +580,7 @@ export default function Dashboard() {
                         <div className="doc-name-row">
                           <span className="doc-name">{doc.name}</span>
                           {doc.email && (
-                            <a href={`mailto:${doc.email}`} className="doc-contact-icon" title={doc.email}>✉</a>
+                            <span className="doc-contact-icon" title={doc.email} onClick={() => { navigator.clipboard.writeText(doc.email); showToast('Email copied!'); }}>✉</span>
                           )}
                           {doc.linkedinUrl && (
                             <a href={doc.linkedinUrl} target="_blank" rel="noopener noreferrer" className="doc-contact-icon linkedin" title="LinkedIn">in</a>
@@ -631,6 +636,22 @@ export default function Dashboard() {
                       <span className="analytics-badge time">
                         {formatDuration(analyticsMap[doc.slug]?.avgTimeOnPage || 0)}
                       </span>
+                    </td>
+                    <td>
+                      {(() => {
+                        const pct = analyticsMap[doc.slug]?.maxScrollPercent || 0;
+                        return (
+                          <div className="scroll-progress-wrapper" title={`Max scroll: ${pct}%`}>
+                            <div className="scroll-progress-bar">
+                              <div
+                                className={`scroll-progress-fill${pct >= 80 ? ' full' : pct >= 40 ? ' mid' : ''}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className={`scroll-progress-text${pct >= 80 ? ' full' : pct >= 40 ? ' mid' : ''}`}>{pct}%</span>
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td>
                       {analyticsMap[doc.slug]?.lastViewedAt ? (
@@ -1031,6 +1052,14 @@ export default function Dashboard() {
                       <div className="analytics-summary-label">Avg. Read Time</div>
                     </div>
                     <div className="analytics-summary-card">
+                      <div className="analytics-summary-value">{analyticsData.summary.maxScrollPercent || 0}%</div>
+                      <div className="analytics-summary-label">Max Scrolled</div>
+                    </div>
+                    <div className="analytics-summary-card">
+                      <div className="analytics-summary-value">{analyticsData.summary.avgScrollPercent || 0}%</div>
+                      <div className="analytics-summary-label">Avg. Scrolled</div>
+                    </div>
+                    <div className="analytics-summary-card">
                       <div className="analytics-summary-value">
                         {analyticsData.summary.lastViewedAt
                           ? new Date(analyticsData.summary.lastViewedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -1048,8 +1077,9 @@ export default function Dashboard() {
                           <div key={idx} className="analytics-visitor-card">
                             <div className="analytics-visitor-header">
                               <div className="analytics-visitor-ip">
-                                <span className="analytics-ip-icon">🌐</span>
+                                <span className="analytics-ip-icon">{visitor.isInternal ? '🏢' : '🌐'}</span>
                                 <span>{visitor.ip}</span>
+                                {visitor.isInternal && <span className="analytics-tag internal">Office</span>}
                               </div>
                               <div className="analytics-visitor-tags">
                                 <span className="analytics-tag">{visitor.browser}</span>
@@ -1073,6 +1103,9 @@ export default function Dashboard() {
                                   </span>
                                   <span className="analytics-visit-duration">
                                     {formatDuration(visit.timeOnPage)}
+                                  </span>
+                                  <span className="analytics-visit-scroll">
+                                    {visit.scrollPercent || 0}%
                                   </span>
                                   {visit.isActive && (
                                     <span className="analytics-active-badge">LIVE</span>
@@ -1190,6 +1223,222 @@ export default function Dashboard() {
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* API Docs Modal */}
+      {showApiDocs && (
+        <div className="modal-overlay" onClick={() => setShowApiDocs(false)}>
+          <div className="modal api-docs-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>{ } API Documentation</h2>
+              <button className="modal-close" onClick={() => setShowApiDocs(false)}>✕</button>
+            </div>
+            <div className="modal-body api-docs-body">
+
+              <div className="api-section">
+                <h3>Base URL</h3>
+                <code className="api-url">{typeof window !== 'undefined' ? window.location.origin : ''}</code>
+              </div>
+
+              <div className="api-section">
+                <h3>Documents</h3>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method post">POST</span>
+                    <span className="api-path">/api/documents</span>
+                  </div>
+                  <p className="api-desc">Create or update a hosted document. If the hostpath already exists, the document is updated.</p>
+                  <div className="api-detail-label">Request Body</div>
+                  <pre className="api-code">{`{
+  "name": "Hasan Legal",
+  "documentHtml": "<h1>Growth Plan</h1>...",
+  "hostpath": "hasan-legal",
+  "email": "hasan@example.com",        // optional
+  "linkedinUrl": "https://linkedin.com/in/hasan"  // optional
+}`}</pre>
+                  <div className="api-fields">
+                    <div><strong>name</strong> <span className="required">required</span> — Person/company name</div>
+                    <div><strong>documentHtml</strong> <span className="required">required</span> — Raw HTML content</div>
+                    <div><strong>hostpath</strong> <span className="required">required</span> — URL path (auto-sanitized)</div>
+                    <div><strong>email</strong> <span className="optional">optional</span> — Contact email</div>
+                    <div><strong>linkedinUrl</strong> <span className="optional">optional</span> — LinkedIn profile URL</div>
+                  </div>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method get">GET</span>
+                    <span className="api-path">/api/documents</span>
+                  </div>
+                  <p className="api-desc">List all documents (HTML content excluded for performance).</p>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method get">GET</span>
+                    <span className="api-path">/api/documents/:id</span>
+                  </div>
+                  <p className="api-desc">Get a single document by ID, including full HTML content.</p>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method patch">PATCH</span>
+                    <span className="api-path">/api/documents/:id</span>
+                  </div>
+                  <p className="api-desc">Update any fields on a document. All fields optional.</p>
+                  <pre className="api-code">{`{
+  "name": "...",  "html": "...",  "slug": "...",
+  "email": "...",  "linkedinUrl": "...",  "assignedTo": "..."
+}`}</pre>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method delete">DELETE</span>
+                    <span className="api-path">/api/documents/:id</span>
+                  </div>
+                  <p className="api-desc">Permanently delete a document.</p>
+                </div>
+              </div>
+
+              <div className="api-section">
+                <h3>Analytics & Tracking</h3>
+                <p className="api-section-desc">Every document page has invisible tracking. Internal office IPs are automatically excluded from counts.</p>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method get">GET</span>
+                    <span className="api-path">/api/analytics</span>
+                  </div>
+                  <p className="api-desc">Summary analytics for all documents — views, unique IPs, avg time, scroll %, last viewed.</p>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method get">GET</span>
+                    <span className="api-path">/api/analytics/:slug</span>
+                  </div>
+                  <p className="api-desc">Detailed analytics for a specific document with per-visitor breakdown including browser, device, scroll depth, referrer, and visit timeline.</p>
+                  <pre className="api-code">{`Response includes:
+  summary { totalViews, uniqueVisitors, avgTimeOnPage,
+            maxScrollPercent, avgScrollPercent, ... }
+  visitors [{ ip, browser, device, isInternal,
+              visits [{ timeOnPage, scrollPercent, startedAt, ... }] }]`}</pre>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method post">POST</span>
+                    <span className="api-path">/api/track</span>
+                  </div>
+                  <p className="api-desc">Record a tracking event. Called automatically by the embedded tracker — you should not need to call this manually.</p>
+                  <div className="api-fields">
+                    <div><strong>eventType</strong> — <code>pageview</code>, <code>heartbeat</code> (every 30s), or <code>leave</code></div>
+                    <div><strong>Captures:</strong> IP, user agent, referrer, active time, scroll %, visibility</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="api-section">
+                <h3>Team Management</h3>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method get">GET</span>
+                    <span className="api-path">/api/team</span>
+                  </div>
+                  <p className="api-desc">List all team members sorted by name.</p>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method post">POST</span>
+                    <span className="api-path">/api/team</span>
+                  </div>
+                  <p className="api-desc">Add a team member.</p>
+                  <pre className="api-code">{`{ "name": "Sarah" }`}</pre>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method delete">DELETE</span>
+                    <span className="api-path">/api/team?id=&lt;member_id&gt;</span>
+                  </div>
+                  <p className="api-desc">Remove a team member by ID.</p>
+                </div>
+              </div>
+
+              <div className="api-section">
+                <h3>Notes</h3>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method get">GET</span>
+                    <span className="api-path">/api/notes</span>
+                  </div>
+                  <p className="api-desc">Get latest note preview and count for every document.</p>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method get">GET</span>
+                    <span className="api-path">/api/notes?docId=&lt;id&gt;</span>
+                  </div>
+                  <p className="api-desc">Get all notes for a specific document, newest first.</p>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method post">POST</span>
+                    <span className="api-path">/api/notes</span>
+                  </div>
+                  <p className="api-desc">Add a note to a document.</p>
+                  <pre className="api-code">{`{ "docId": "<document_id>", "text": "Sent follow-up email" }`}</pre>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method delete">DELETE</span>
+                    <span className="api-path">/api/notes?id=&lt;note_id&gt;</span>
+                  </div>
+                  <p className="api-desc">Delete a note by ID.</p>
+                </div>
+              </div>
+
+              <div className="api-section">
+                <h3>Authentication</h3>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method post">POST</span>
+                    <span className="api-path">/api/auth</span>
+                  </div>
+                  <p className="api-desc">Login with password. Sets a 7-day auth cookie.</p>
+                  <pre className="api-code">{`{ "password": "your-password" }`}</pre>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method delete">DELETE</span>
+                    <span className="api-path">/api/auth</span>
+                  </div>
+                  <p className="api-desc">Logout. Clears the auth cookie.</p>
+                </div>
+
+                <div className="api-endpoint">
+                  <div className="api-method-line">
+                    <span className="api-method get">GET</span>
+                    <span className="api-path">/api/auth</span>
+                  </div>
+                  <p className="api-desc">Check authentication status.</p>
+                </div>
+              </div>
+
             </div>
           </div>
         </div>
