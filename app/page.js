@@ -53,6 +53,28 @@ export default function Dashboard() {
   const [toast, setToast] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Auth / role state
+  const [currentUser, setCurrentUser] = useState(null);
+  const [showUsersModal, setShowUsersModal] = useState(false);
+  const [allUsers, setAllUsers] = useState([]);
+  const [newUserForm, setNewUserForm] = useState({ username: '', password: '', role: 'user', teamMemberName: '' });
+
+  // Assign Leads state
+  const [showAssignLeads, setShowAssignLeads] = useState(false);
+  const [alTab, setAlTab] = useState('assign');
+  const [alUrls, setAlUrls] = useState('');
+  const [alTeam, setAlTeam] = useState('');
+  const [alSubmitting, setAlSubmitting] = useState(false);
+  const [alResult, setAlResult] = useState(null);
+  const [alHistory, setAlHistory] = useState([]);
+  const [alHistoryLoading, setAlHistoryLoading] = useState(false);
+  const [alExpandedId, setAlExpandedId] = useState(null);
+  const [alCopied, setAlCopied] = useState(false);
+
+  const isAdmin = currentUser?.role === 'admin';
+  const isTeam = currentUser?.role === 'team';
+  const isViewOnly = currentUser?.role === 'user' || currentUser?.role === 'team';
+
   // Form state
   const [formName, setFormName] = useState('');
   const [formHostpath, setFormHostpath] = useState('');
@@ -62,6 +84,130 @@ export default function Dashboard() {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   }, []);
+
+  const fetchCurrentUser = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth');
+      const data = await res.json();
+      if (data.authenticated && data.user) {
+        setCurrentUser(data.user);
+      }
+    } catch {}
+  }, []);
+
+  const fetchUsers = useCallback(async () => {
+    try {
+      const res = await fetch('/api/users');
+      const data = await res.json();
+      if (data.status === 'success') setAllUsers(data.users || []);
+    } catch {}
+  }, []);
+
+  const createUser = async () => {
+    const { username, password, role, teamMemberName } = newUserForm;
+    if (!username.trim() || !password) {
+      showToast('Username and password are required', 'error');
+      return;
+    }
+    if (role === 'team' && !teamMemberName.trim()) {
+      showToast('Select a team member for team role', 'error');
+      return;
+    }
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: username.trim(), password, role, teamMemberName: teamMemberName.trim() }),
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        showToast(`User "${data.user.username}" created`);
+        setNewUserForm({ username: '', password: '', role: 'user', teamMemberName: '' });
+        fetchUsers();
+      } else {
+        showToast(data.message || 'Failed to create user', 'error');
+      }
+    } catch {
+      showToast('Error creating user', 'error');
+    }
+  };
+
+  const deleteUser = async (id, username) => {
+    if (!confirm(`Delete user "${username}"?`)) return;
+    try {
+      const res = await fetch(`/api/users?id=${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.status === 'success') {
+        showToast(`User "${username}" deleted`);
+        fetchUsers();
+      } else {
+        showToast(data.message || 'Failed to delete user', 'error');
+      }
+    } catch {
+      showToast('Error deleting user', 'error');
+    }
+  };
+
+  const alUrlCount = alUrls.split('\n').filter((l) => l.trim()).length;
+
+  const openAssignLeads = () => {
+    setShowAssignLeads(true);
+    setAlTab('assign');
+    setAlResult(null);
+    setAlUrls('');
+    setAlTeam('');
+    setAlCopied(false);
+  };
+
+  const handleBulkAssign = async () => {
+    const lines = alUrls.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) { showToast('Paste at least one LinkedIn URL', 'error'); return; }
+    if (lines.length > 100) { showToast('Maximum 100 URLs allowed', 'error'); return; }
+    if (!alTeam) { showToast('Select a team member', 'error'); return; }
+
+    setAlSubmitting(true);
+    setAlResult(null);
+    try {
+      const res = await fetch('/api/assign-leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ urls: lines, assignTo: alTeam }),
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        setAlResult(data.result);
+        fetchDocuments();
+        showToast(`Assigned ${data.result.summary.assigned} lead${data.result.summary.assigned !== 1 ? 's' : ''}`);
+      } else {
+        showToast(data.message || 'Failed to assign', 'error');
+      }
+    } catch {
+      showToast('Error assigning leads', 'error');
+    } finally {
+      setAlSubmitting(false);
+    }
+  };
+
+  const fetchAssignHistory = async () => {
+    setAlHistoryLoading(true);
+    try {
+      const res = await fetch('/api/assign-leads');
+      const data = await res.json();
+      if (data.status === 'success') setAlHistory(data.history || []);
+    } catch {
+      showToast('Failed to load history', 'error');
+    } finally {
+      setAlHistoryLoading(false);
+    }
+  };
+
+  const copyNotFound = (urls) => {
+    navigator.clipboard.writeText(urls.join('\n')).then(() => {
+      setAlCopied(true);
+      showToast('Not-found URLs copied!');
+      setTimeout(() => setAlCopied(false), 2000);
+    });
+  };
 
   const fetchDocuments = useCallback(async () => {
     try {
@@ -213,8 +359,8 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    Promise.all([fetchDocuments(), fetchAnalyticsSummary(), fetchTeam(), fetchNotesPreviews()]);
-  }, [fetchDocuments, fetchAnalyticsSummary, fetchTeam, fetchNotesPreviews]);
+    Promise.all([fetchCurrentUser(), fetchDocuments(), fetchAnalyticsSummary(), fetchTeam(), fetchNotesPreviews()]);
+  }, [fetchCurrentUser, fetchDocuments, fetchAnalyticsSummary, fetchTeam, fetchNotesPreviews]);
 
   useEffect(() => {
     const handleClickOutside = () => setOpenMenuId(null);
@@ -334,6 +480,10 @@ export default function Dashboard() {
 
   const filtered = documents
     .filter((d) => {
+      if (isTeam && currentUser?.teamMemberName) {
+        if (d.assignedTo !== currentUser.teamMemberName) return false;
+      }
+
       const matchesSearch =
         d.name.toLowerCase().includes(search.toLowerCase()) ||
         d.slug.toLowerCase().includes(search.toLowerCase()) ||
@@ -378,14 +528,18 @@ export default function Dashboard() {
       return 0;
     });
 
-  const recentCount = documents.filter((d) => {
+  const visibleDocs = isTeam && currentUser?.teamMemberName
+    ? documents.filter((d) => d.assignedTo === currentUser.teamMemberName)
+    : documents;
+
+  const recentCount = visibleDocs.filter((d) => {
     const created = new Date(d.createdAt);
     const weekAgo = new Date();
     weekAgo.setDate(weekAgo.getDate() - 7);
     return created > weekAgo;
   }).length;
 
-  const todayCount = documents.filter((d) => {
+  const todayCount = visibleDocs.filter((d) => {
     const created = new Date(d.createdAt);
     const today = new Date();
     return created.toDateString() === today.toDateString();
@@ -403,15 +557,38 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="nav-actions">
-          <button className="btn btn-ghost" onClick={() => setShowApiDocs(true)} title="API Documentation">
-            { } API
-          </button>
-          <button className="btn btn-ghost" onClick={() => setShowTeamModal(true)} title="Manage Team">
-            👥 Team
-          </button>
-          <button className="btn btn-primary" onClick={() => setShowModal(true)}>
-            <span>＋</span> New Document
-          </button>
+          {currentUser && (
+            <span className={`role-badge role-${currentUser.role}`}>
+              {currentUser.role === 'admin' ? '🛡️' : currentUser.role === 'team' ? '👤' : '👁'}{' '}
+              {currentUser.username}
+              <span className="role-tag">{currentUser.role}</span>
+            </span>
+          )}
+          {isAdmin && (
+            <button className="btn btn-ghost" onClick={() => setShowApiDocs(true)} title="API Documentation">
+              { } API
+            </button>
+          )}
+          {isAdmin && (
+            <button className="btn btn-ghost" onClick={() => setShowTeamModal(true)} title="Manage Team">
+              👥 Team
+            </button>
+          )}
+          {isAdmin && (
+            <button className="btn btn-ghost" onClick={() => { setShowUsersModal(true); fetchUsers(); }} title="Manage Users">
+              🔑 Users
+            </button>
+          )}
+          {isAdmin && (
+            <button className="btn btn-accent" onClick={openAssignLeads} title="Bulk Assign Leads">
+              🎯 Assign Leads
+            </button>
+          )}
+          {isAdmin && (
+            <button className="btn btn-primary" onClick={() => setShowModal(true)}>
+              <span>＋</span> New Document
+            </button>
+          )}
           <button className="btn btn-ghost" onClick={handleLogout} title="Logout">
             🚪 Logout
           </button>
@@ -424,7 +601,7 @@ export default function Dashboard() {
         <div className="stats-grid">
           <div className="stat-card">
             <div className="stat-icon purple">📄</div>
-            <div className="stat-value">{documents.length}</div>
+            <div className="stat-value">{visibleDocs.length}</div>
             <div className="stat-label">Total Documents</div>
           </div>
           <div className="stat-card">
@@ -440,7 +617,7 @@ export default function Dashboard() {
           <div className="stat-card">
             <div className="stat-icon orange">👁</div>
             <div className="stat-value">
-              {Object.values(analyticsMap).reduce((s, a) => s + a.totalViews, 0)}
+              {visibleDocs.reduce((s, d) => s + (analyticsMap[d.slug]?.totalViews || 0), 0)}
             </div>
             <div className="stat-label">Total Views</div>
           </div>
@@ -448,7 +625,12 @@ export default function Dashboard() {
 
         {/* Section Header */}
         <div className="section-header">
-          <h2 className="section-title">All Documents</h2>
+          <h2 className="section-title">
+            {isTeam ? `My Assigned Leads` : 'All Documents'}
+          </h2>
+          {isViewOnly && (
+            <span className="view-only-badge">👁 View Only</span>
+          )}
         </div>
 
         {/* Toolbar */}
@@ -545,7 +727,7 @@ export default function Dashboard() {
                   ? 'Try a different search term'
                   : 'Create your first document to get started'}
               </div>
-              {!search && (
+              {!search && isAdmin && (
                 <button
                   className="btn btn-primary"
                   onClick={() => setShowModal(true)}
@@ -565,7 +747,7 @@ export default function Dashboard() {
                   <th>Path</th>
                   <th>Views</th>
                   <th>Unique IPs</th>
-                  <th>Avg. Time</th>
+                  <th>Dwell</th>
                   <th>Read %</th>
                   <th>Last Viewed</th>
                   <th>Created</th>
@@ -604,16 +786,18 @@ export default function Dashboard() {
                     </td>
                     <td>
                       {doc.assignedTo ? (
-                        <span className="assigned-badge" onClick={() => openAssignPopup(doc)}>
+                        <span className={`assigned-badge${isAdmin ? '' : ' no-click'}`} onClick={isAdmin ? () => openAssignPopup(doc) : undefined}>
                           👤 {doc.assignedTo}
                         </span>
-                      ) : (
+                      ) : isAdmin ? (
                         <button
                           className="btn btn-ghost btn-sm assign-btn"
                           onClick={() => openAssignPopup(doc)}
                         >
                           + Assign
                         </button>
+                      ) : (
+                        <span className="text-muted-sm">—</span>
                       )}
                     </td>
                     <td>
@@ -697,22 +881,30 @@ export default function Dashboard() {
                           </button>
                           {openMenuId === doc.id && (
                             <div className="kebab-dropdown">
-                              <button onClick={() => { openNotes(doc); }}>
-                                📝 Notes
-                              </button>
+                              {!isViewOnly && (
+                                <button onClick={() => { openNotes(doc); }}>
+                                  📝 Notes
+                                </button>
+                              )}
                               <button onClick={() => { openPreview(doc); setOpenMenuId(null); }}>
                                 👁 Preview
                               </button>
                               <button onClick={() => { openAnalytics(doc); setOpenMenuId(null); }}>
                                 📊 Analytics
                               </button>
-                              <button onClick={() => { openAssignPopup(doc); setOpenMenuId(null); }}>
-                                👤 Assign
-                              </button>
-                              <div className="kebab-divider"></div>
-                              <button className="kebab-danger" onClick={() => { handleDelete(doc.id, doc.name); setOpenMenuId(null); }}>
-                                🗑 Delete
-                              </button>
+                              {isAdmin && (
+                                <button onClick={() => { openAssignPopup(doc); setOpenMenuId(null); }}>
+                                  👤 Assign
+                                </button>
+                              )}
+                              {isAdmin && (
+                                <>
+                                  <div className="kebab-divider"></div>
+                                  <button className="kebab-danger" onClick={() => { handleDelete(doc.id, doc.name); setOpenMenuId(null); }}>
+                                    🗑 Delete
+                                  </button>
+                                </>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1439,6 +1631,356 @@ export default function Dashboard() {
                 </div>
               </div>
 
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* User Management Modal (Admin only) */}
+      {showUsersModal && isAdmin && (
+        <div className="modal-overlay" onClick={() => setShowUsersModal(false)}>
+          <div className="modal users-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>🔑 User Management</h2>
+              <button className="modal-close" onClick={() => setShowUsersModal(false)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <div className="user-create-form">
+                <h3 className="user-form-title">Create New User</h3>
+                <div className="user-form-grid">
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Username"
+                    value={newUserForm.username}
+                    onChange={(e) => setNewUserForm({ ...newUserForm, username: e.target.value })}
+                  />
+                  <input
+                    type="password"
+                    className="form-input"
+                    placeholder="Password"
+                    value={newUserForm.password}
+                    onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })}
+                  />
+                  <select
+                    className="form-select"
+                    value={newUserForm.role}
+                    onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value, teamMemberName: '' })}
+                  >
+                    <option value="admin">Admin (Full Access)</option>
+                    <option value="user">User (View Only)</option>
+                    <option value="team">Team (Assigned Leads Only)</option>
+                  </select>
+                  {newUserForm.role === 'team' && (
+                    <select
+                      className="form-select"
+                      value={newUserForm.teamMemberName}
+                      onChange={(e) => setNewUserForm({ ...newUserForm, teamMemberName: e.target.value })}
+                    >
+                      <option value="">— Link to team member —</option>
+                      {teamMembers.map((m) => (
+                        <option key={m.id} value={m.name}>{m.name}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <button className="btn btn-primary" onClick={createUser} style={{ marginTop: 12 }}>
+                  Create User
+                </button>
+              </div>
+
+              <div className="users-divider"></div>
+
+              <h3 className="user-form-title">All Users</h3>
+              {allUsers.length === 0 ? (
+                <div className="empty-state" style={{ padding: '20px 0' }}>
+                  <div className="empty-title">No users found</div>
+                </div>
+              ) : (
+                <div className="users-list">
+                  {allUsers.map((u) => (
+                    <div key={u.id} className="user-row">
+                      <div className="user-row-info">
+                        <span className="user-row-avatar">
+                          {u.role === 'admin' ? '🛡️' : u.role === 'team' ? '👤' : '👁'}
+                        </span>
+                        <div>
+                          <span className="user-row-name">{u.username}</span>
+                          <span className={`user-role-tag role-${u.role}`}>{u.role}</span>
+                          {u.teamMemberName && (
+                            <span className="user-team-link">→ {u.teamMemberName}</span>
+                          )}
+                        </div>
+                      </div>
+                      {u.id !== currentUser?.id && (
+                        <button
+                          className="btn btn-danger btn-sm"
+                          onClick={() => deleteUser(u.id, u.username)}
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-ghost" onClick={() => setShowUsersModal(false)}>Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Leads Modal */}
+      {showAssignLeads && isAdmin && (
+        <div className="modal-overlay" onClick={() => setShowAssignLeads(false)}>
+          <div className="modal al-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>🎯 Assign Leads</h2>
+              <button className="modal-close" onClick={() => setShowAssignLeads(false)}>✕</button>
+            </div>
+
+            {/* Tabs */}
+            <div className="al-tabs">
+              <button
+                className={`al-tab${alTab === 'assign' ? ' active' : ''}`}
+                onClick={() => setAlTab('assign')}
+              >
+                Assign
+              </button>
+              <button
+                className={`al-tab${alTab === 'history' ? ' active' : ''}`}
+                onClick={() => { setAlTab('history'); fetchAssignHistory(); }}
+              >
+                History
+              </button>
+            </div>
+
+            <div className="modal-body">
+              {alTab === 'assign' ? (
+                <>
+                  {!alResult ? (
+                    <>
+                      {/* Input Phase */}
+                      <div className="form-group">
+                        <label className="form-label">
+                          LinkedIn URLs
+                          <span className="al-url-counter">{alUrlCount}/100</span>
+                        </label>
+                        <textarea
+                          className={`al-textarea${alUrlCount > 100 ? ' al-textarea-over' : ''}`}
+                          placeholder={'Paste LinkedIn profile URLs here, one per line:\n\nhttps://linkedin.com/in/john-doe\nhttps://linkedin.com/in/jane-smith\nhttps://linkedin.com/in/alex-wilson'}
+                          value={alUrls}
+                          onChange={(e) => setAlUrls(e.target.value)}
+                          rows={10}
+                        />
+                        {alUrlCount > 100 && (
+                          <p className="al-over-limit">Limit exceeded — max 100 URLs per batch</p>
+                        )}
+                      </div>
+
+                      <div className="form-group">
+                        <label className="form-label">Assign To</label>
+                        <select
+                          className="form-select"
+                          value={alTeam}
+                          onChange={(e) => setAlTeam(e.target.value)}
+                        >
+                          <option value="">— Select team member —</option>
+                          {teamMembers.map((m) => (
+                            <option key={m.id} value={m.name}>{m.name}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <button
+                        className="btn btn-primary al-assign-btn"
+                        onClick={handleBulkAssign}
+                        disabled={alSubmitting || alUrlCount === 0 || alUrlCount > 100 || !alTeam}
+                      >
+                        {alSubmitting ? (
+                          <><span className="spinner"></span> Matching & Assigning...</>
+                        ) : (
+                          <>🎯 Assign {alUrlCount > 0 ? `${alUrlCount} Lead${alUrlCount !== 1 ? 's' : ''}` : 'Leads'}</>
+                        )}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {/* Results Phase */}
+                      <div className="al-results">
+                        <div className="al-summary-grid">
+                          <div className="al-summary-card al-summary-total">
+                            <div className="al-summary-num">{alResult.summary.total}</div>
+                            <div className="al-summary-label">Total Input</div>
+                          </div>
+                          <div className="al-summary-card al-summary-assigned">
+                            <div className="al-summary-num">{alResult.summary.assigned}</div>
+                            <div className="al-summary-label">Assigned</div>
+                          </div>
+                          <div className="al-summary-card al-summary-already">
+                            <div className="al-summary-num">{alResult.summary.alreadyAssigned}</div>
+                            <div className="al-summary-label">Already Assigned</div>
+                          </div>
+                          <div className="al-summary-card al-summary-notfound">
+                            <div className="al-summary-num">{alResult.summary.notFound}</div>
+                            <div className="al-summary-label">Not Found</div>
+                          </div>
+                        </div>
+
+                        {alResult.assigned.length > 0 && (
+                          <div className="al-result-section">
+                            <h4 className="al-result-heading al-heading-success">
+                              ✅ Successfully Assigned ({alResult.assigned.length})
+                            </h4>
+                            <div className="al-result-list">
+                              {alResult.assigned.map((item, i) => (
+                                <div key={i} className="al-result-item al-item-success">
+                                  <span className="al-item-name">{item.name}</span>
+                                  <span className="al-item-slug">/{item.slug}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {alResult.alreadyAssigned.length > 0 && (
+                          <div className="al-result-section">
+                            <h4 className="al-result-heading al-heading-info">
+                              ℹ️ Already Assigned ({alResult.alreadyAssigned.length})
+                            </h4>
+                            <div className="al-result-list">
+                              {alResult.alreadyAssigned.map((item, i) => (
+                                <div key={i} className="al-result-item al-item-info">
+                                  <span className="al-item-name">{item.name}</span>
+                                  <span className="al-item-slug">/{item.slug}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {alResult.notFound.length > 0 && (
+                          <div className="al-result-section">
+                            <h4 className="al-result-heading al-heading-error">
+                              ❌ Not Found ({alResult.notFound.length})
+                            </h4>
+                            <div className="al-notfound-box">
+                              {alResult.notFound.map((url, i) => (
+                                <div key={i} className="al-notfound-url">{url}</div>
+                              ))}
+                            </div>
+                            <button
+                              className={`btn al-copy-btn${alCopied ? ' al-copied' : ''}`}
+                              onClick={() => copyNotFound(alResult.notFound)}
+                            >
+                              {alCopied ? '✅ Copied!' : '📋 Copy Not-Found URLs'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="al-actions-row">
+                        <button className="btn btn-ghost" onClick={() => { setAlResult(null); setAlUrls(''); setAlTeam(''); setAlCopied(false); }}>
+                          ↻ Assign More
+                        </button>
+                        <button className="btn btn-ghost" onClick={() => setShowAssignLeads(false)}>
+                          Done
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* History Tab */}
+                  {alHistoryLoading ? (
+                    <div className="empty-state" style={{ padding: '40px 0' }}>
+                      <div className="spinner" style={{ margin: '0 auto' }}></div>
+                      <p style={{ marginTop: 12, color: 'var(--text-muted)' }}>Loading history...</p>
+                    </div>
+                  ) : alHistory.length === 0 ? (
+                    <div className="empty-state" style={{ padding: '40px 0' }}>
+                      <div className="empty-icon">📋</div>
+                      <div className="empty-title">No assignment history yet</div>
+                      <div className="empty-desc">Bulk assignments will appear here</div>
+                    </div>
+                  ) : (
+                    <div className="al-history-list">
+                      {alHistory.map((h) => (
+                        <div
+                          key={h.id}
+                          className={`al-history-card${alExpandedId === h.id ? ' expanded' : ''}`}
+                          onClick={() => setAlExpandedId(alExpandedId === h.id ? null : h.id)}
+                        >
+                          <div className="al-history-top">
+                            <div className="al-history-meta">
+                              <span className="al-history-assignee">→ {h.assignedTo}</span>
+                              <span className="al-history-by">by {h.assignedBy}</span>
+                            </div>
+                            <div className="al-history-stats">
+                              <span className="al-history-badge al-hb-assigned">{h.assignedCount} assigned</span>
+                              {h.alreadyAssignedCount > 0 && (
+                                <span className="al-history-badge al-hb-already">{h.alreadyAssignedCount} already</span>
+                              )}
+                              {h.notFoundCount > 0 && (
+                                <span className="al-history-badge al-hb-notfound">{h.notFoundCount} not found</span>
+                              )}
+                            </div>
+                            <span className="al-history-time">
+                              {new Date(h.createdAt).toLocaleString('en-US', {
+                                month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+
+                          {alExpandedId === h.id && (
+                            <div className="al-history-detail" onClick={(e) => e.stopPropagation()}>
+                              {h.assigned.length > 0 && (
+                                <div className="al-hd-section">
+                                  <div className="al-hd-label al-heading-success">✅ Assigned ({h.assigned.length})</div>
+                                  {h.assigned.map((a, i) => (
+                                    <div key={i} className="al-hd-row">
+                                      <span>{a.name}</span>
+                                      <span className="al-hd-url">{a.url}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              {h.alreadyAssigned.length > 0 && (
+                                <div className="al-hd-section">
+                                  <div className="al-hd-label al-heading-info">ℹ️ Already Assigned ({h.alreadyAssigned.length})</div>
+                                  {h.alreadyAssigned.map((a, i) => (
+                                    <div key={i} className="al-hd-row">
+                                      <span>{a.name}</span>
+                                      <span className="al-hd-url">{a.url}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              {h.notFound.length > 0 && (
+                                <div className="al-hd-section">
+                                  <div className="al-hd-label al-heading-error">❌ Not Found ({h.notFound.length})</div>
+                                  {h.notFound.map((url, i) => (
+                                    <div key={i} className="al-hd-row al-hd-notfound">{url}</div>
+                                  ))}
+                                  <button
+                                    className="btn btn-ghost btn-sm al-hd-copy"
+                                    onClick={(e) => { e.stopPropagation(); copyNotFound(h.notFound); }}
+                                  >
+                                    📋 Copy URLs
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </div>
         </div>
