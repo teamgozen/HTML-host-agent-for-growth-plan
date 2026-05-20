@@ -41,6 +41,14 @@ export async function middleware(request) {
 
   try {
     const payload = JSON.parse(base64urlDecode(data));
+    const pathname = request.nextUrl.pathname;
+
+    // Admin-only routes: non-admin users get redirected to /documents
+    const adminOnlyRoutes = ['/prompts'];
+    if (adminOnlyRoutes.some((r) => pathname.startsWith(r)) && payload.role !== 'admin') {
+      return NextResponse.redirect(new URL('/documents', request.url));
+    }
+
     const response = NextResponse.next();
     response.headers.set('x-user-role', payload.role || 'admin');
     response.headers.set('x-user-name', payload.username || '');
@@ -54,5 +62,5 @@ export async function middleware(request) {
 }
 
 export const config = {
-  matcher: ['/'],
+  matcher: ['/', '/documents', '/prompts'],
 };

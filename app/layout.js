@@ -1,8 +1,8 @@
 import './globals.css';
 
 export const metadata = {
-  title: 'Document Hub — Growth Plan Manager',
-  description: 'Host, manage, and share personalized growth plan documents',
+  title: 'Growth Plan Agent',
+  description: 'Document Hub, Prompt Studio, and AI tools for growth teams',
 };
 
 export default function RootLayout({ children }) {
