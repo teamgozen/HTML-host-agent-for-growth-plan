@@ -50,11 +50,14 @@ export default function Dashboard() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [sortBy, setSortBy] = useState('newest');
+  const [filterIndustry, setFilterIndustry] = useState('');
   const [toast, setToast] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [displayLimit, setDisplayLimit] = useState(200);
 
   // Auth / role state
   const [currentUser, setCurrentUser] = useState(null);
+  const [showSettings, setShowSettings] = useState(false);
   const [showUsersModal, setShowUsersModal] = useState(false);
   const [allUsers, setAllUsers] = useState([]);
   const [newUserForm, setNewUserForm] = useState({ username: '', password: '', role: 'user', teamMemberName: '' });
@@ -363,12 +366,12 @@ export default function Dashboard() {
   }, [fetchCurrentUser, fetchDocuments, fetchAnalyticsSummary, fetchTeam, fetchNotesPreviews]);
 
   useEffect(() => {
-    const handleClickOutside = () => setOpenMenuId(null);
-    if (openMenuId) {
+    const handleClickOutside = () => { setOpenMenuId(null); setShowSettings(false); };
+    if (openMenuId || showSettings) {
       document.addEventListener('click', handleClickOutside);
       return () => document.removeEventListener('click', handleClickOutside);
     }
-  }, [openMenuId]);
+  }, [openMenuId, showSettings]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -436,6 +439,27 @@ export default function Dashboard() {
     }
   };
 
+  const downloadPdf = async (doc) => {
+    setOpenMenuId(null);
+    showToast('Preparing PDF...');
+    try {
+      const res = await fetch(`/api/documents/${doc.id}`);
+      const data = await res.json();
+      const html = data.document?.html;
+      if (!html) { showToast('No content to export', 'error'); return; }
+
+      const printWindow = window.open('', '_blank');
+      if (!printWindow) { showToast('Pop-up blocked — please allow pop-ups', 'error'); return; }
+
+      printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${doc.name}</title><style>@media print{body{margin:0;padding:20px}}</style></head><body>${html}</body></html>`);
+      printWindow.document.close();
+      printWindow.onafterprint = () => printWindow.close();
+      setTimeout(() => printWindow.print(), 400);
+    } catch {
+      showToast('Failed to generate PDF', 'error');
+    }
+  };
+
   const copyLink = (slug) => {
     const url = `${window.location.origin}/${slug}`;
     navigator.clipboard.writeText(url).then(() => {
@@ -484,10 +508,13 @@ export default function Dashboard() {
         if (d.assignedTo !== currentUser.teamMemberName) return false;
       }
 
+      const q = search.toLowerCase();
       const matchesSearch =
-        d.name.toLowerCase().includes(search.toLowerCase()) ||
-        d.slug.toLowerCase().includes(search.toLowerCase()) ||
-        (d.assignedTo && d.assignedTo.toLowerCase().includes(search.toLowerCase()));
+        d.name.toLowerCase().includes(q) ||
+        d.slug.toLowerCase().includes(q) ||
+        (d.assignedTo && d.assignedTo.toLowerCase().includes(q)) ||
+        (d.email && d.email.toLowerCase().includes(q)) ||
+        (d.linkedinUrl && d.linkedinUrl.toLowerCase().includes(q));
       const matchesAssignee =
         !filterAssignee ||
         (filterAssignee === '__unassigned__' ? !d.assignedTo : d.assignedTo === filterAssignee);
@@ -512,7 +539,11 @@ export default function Dashboard() {
         }
       }
 
-      return matchesSearch && matchesAssignee && matchesDate;
+      const matchesIndustry =
+        !filterIndustry ||
+        (filterIndustry === '__none__' ? !d.industry : d.industry === filterIndustry);
+
+      return matchesSearch && matchesAssignee && matchesDate && matchesIndustry;
     })
     .sort((a, b) => {
       if (sortBy === 'newest') return new Date(b.createdAt) - new Date(a.createdAt);
@@ -527,6 +558,10 @@ export default function Dashboard() {
       if (sortBy === 'name-desc') return b.name.localeCompare(a.name);
       return 0;
     });
+
+  const hasActiveFilter = search || filterAssignee || filterDate || filterIndustry;
+  const displayed = hasActiveFilter ? filtered : filtered.slice(0, displayLimit);
+  const hasMore = !hasActiveFilter && filtered.length > displayLimit;
 
   const visibleDocs = isTeam && currentUser?.teamMemberName
     ? documents.filter((d) => d.assignedTo === currentUser.teamMemberName)
@@ -568,21 +603,6 @@ export default function Dashboard() {
             </span>
           )}
           {isAdmin && (
-            <button className="btn btn-ghost" onClick={() => setShowApiDocs(true)} title="API Documentation">
-              { } API
-            </button>
-          )}
-          {isAdmin && (
-            <button className="btn btn-ghost" onClick={() => setShowTeamModal(true)} title="Manage Team">
-              👥 Team
-            </button>
-          )}
-          {isAdmin && (
-            <button className="btn btn-ghost" onClick={() => { setShowUsersModal(true); fetchUsers(); }} title="Manage Users">
-              🔑 Users
-            </button>
-          )}
-          {isAdmin && (
             <button className="btn btn-accent" onClick={openAssignLeads} title="Bulk Assign Leads">
               🎯 Assign Leads
             </button>
@@ -591,6 +611,30 @@ export default function Dashboard() {
             <button className="btn btn-primary" onClick={() => setShowModal(true)}>
               <span>＋</span> New Document
             </button>
+          )}
+          {isAdmin && (
+            <div className="settings-menu-wrapper">
+              <button
+                className="btn btn-ghost"
+                onClick={(e) => { e.stopPropagation(); setShowSettings(!showSettings); }}
+                title="Settings"
+              >
+                ⚙️ Settings
+              </button>
+              {showSettings && (
+                <div className="settings-dropdown">
+                  <button onClick={() => { setShowApiDocs(true); setShowSettings(false); }}>
+                    📘 API Documentation
+                  </button>
+                  <button onClick={() => { setShowTeamModal(true); setShowSettings(false); }}>
+                    👥 Team Members
+                  </button>
+                  <button onClick={() => { setShowUsersModal(true); fetchUsers(); setShowSettings(false); }}>
+                    🔑 User Management
+                  </button>
+                </div>
+              )}
+            </div>
           )}
           <button className="btn btn-ghost" onClick={handleLogout} title="Logout">
             🚪 Logout
@@ -643,7 +687,7 @@ export default function Dashboard() {
             <input
               type="text"
               className="search-input"
-              placeholder="Search by name, path, or assignee..."
+              placeholder="Search by name, path, assignee, email, or LinkedIn..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -657,6 +701,17 @@ export default function Dashboard() {
             <option value="__unassigned__">Unassigned</option>
             {teamMembers.map((m) => (
               <option key={m.id} value={m.name}>{m.name}</option>
+            ))}
+          </select>
+          <select
+            className="toolbar-select"
+            value={filterIndustry}
+            onChange={(e) => setFilterIndustry(e.target.value)}
+          >
+            <option value="">All Industries</option>
+            <option value="__none__">No Industry</option>
+            {[...new Set(documents.map((d) => d.industry).filter(Boolean))].sort().map((ind) => (
+              <option key={ind} value={ind}>{ind}</option>
             ))}
           </select>
           <select
@@ -718,7 +773,7 @@ export default function Dashboard() {
           <div className="empty-state">
             <div className="spinner" style={{ margin: '0 auto' }}></div>
           </div>
-        ) : filtered.length === 0 ? (
+        ) : displayed.length === 0 ? (
           <div className="doc-table-wrapper">
             <div className="empty-state">
               <div className="empty-icon">📋</div>
@@ -749,7 +804,6 @@ export default function Dashboard() {
                   <th>Assigned To</th>
                   <th>Path</th>
                   <th>Views</th>
-                  <th>Unique IPs</th>
                   <th>Dwell</th>
                   <th>Read %</th>
                   <th>Last Viewed</th>
@@ -758,7 +812,7 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((doc) => (
+                {displayed.map((doc) => (
                   <tr key={doc.id}>
                     <td>
                       <div className="doc-name-cell">
@@ -789,7 +843,11 @@ export default function Dashboard() {
                     </td>
                     <td>
                       {doc.assignedTo ? (
-                        <span className={`assigned-badge${isAdmin ? '' : ' no-click'}`} onClick={isAdmin ? () => openAssignPopup(doc) : undefined}>
+                        <span
+                          className={`assigned-badge${isAdmin ? '' : ' no-click'}`}
+                          onClick={isAdmin ? () => openAssignPopup(doc) : undefined}
+                          title={doc.assignedAt ? `Assigned on ${new Date(doc.assignedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}
+                        >
                           👤 {doc.assignedTo}
                         </span>
                       ) : isAdmin ? (
@@ -812,11 +870,6 @@ export default function Dashboard() {
                         (analyticsMap[doc.slug]?.totalViews || 0) >= 3 ? ' warm' : ''
                       }`}>
                         {analyticsMap[doc.slug]?.totalViews || 0}
-                      </span>
-                    </td>
-                    <td>
-                      <span className="analytics-badge ips">
-                        {analyticsMap[doc.slug]?.uniqueVisitors || 0}
                       </span>
                     </td>
                     <td>
@@ -895,6 +948,9 @@ export default function Dashboard() {
                               <button onClick={() => { openAnalytics(doc); setOpenMenuId(null); }}>
                                 📊 Analytics
                               </button>
+                              <button onClick={() => downloadPdf(doc)}>
+                                📥 Download PDF
+                              </button>
                               {isAdmin && (
                                 <button onClick={() => { openAssignPopup(doc); setOpenMenuId(null); }}>
                                   👤 Assign
@@ -917,6 +973,19 @@ export default function Dashboard() {
                 ))}
               </tbody>
             </table>
+            {hasMore && (
+              <div className="load-more-row">
+                <button
+                  className="btn btn-ghost load-more-btn"
+                  onClick={() => setDisplayLimit((prev) => prev + 200)}
+                >
+                  Load More ({filtered.length - displayLimit} remaining)
+                </button>
+                <span className="load-more-count">
+                  Showing {displayLimit} of {filtered.length}
+                </span>
+              </div>
+            )}
           </div>
         )}
       </main>

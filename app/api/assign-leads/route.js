@@ -79,7 +79,7 @@ export async function POST(request) {
       } else {
         await docCol.updateOne(
           { id: doc.id },
-          { $set: { assignedTo: assignTo.trim(), updatedAt: new Date().toISOString() } }
+          { $set: { assignedTo: assignTo.trim(), assignedAt: new Date().toISOString(), updatedAt: new Date().toISOString() } }
         );
         assigned.push({ url: trimmed, name: doc.name, slug: doc.slug });
       }

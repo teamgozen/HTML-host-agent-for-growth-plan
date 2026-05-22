@@ -318,6 +318,69 @@ body {
   overflow: hidden;
 }
 
+/* ===== Settings Dropdown ===== */
+.settings-menu-wrapper {
+  position: relative;
+}
+
+.settings-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 6px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  z-index: 200;
+  min-width: 200px;
+  padding: 6px;
+  animation: fadeIn 0.15s ease;
+}
+
+.settings-dropdown button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 7px;
+  transition: background 0.15s ease;
+  text-align: left;
+}
+
+.settings-dropdown button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.load-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.load-more-btn {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--accent-light) !important;
+}
+
+.load-more-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .doc-table {
   width: 100%;
   border-collapse: collapse;
