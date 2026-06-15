@@ -27,9 +27,9 @@ const FEATURES = [
     name: 'Agent Studio',
     desc: 'Build and deploy AI agents with custom workflows, tools, and integrations.',
     icon: '🤖',
-    href: null,
+    href: '/agents',
     color: '#059669',
-    ready: false,
+    ready: true,
   },
 ];
 

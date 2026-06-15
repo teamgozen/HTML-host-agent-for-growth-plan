@@ -62,5 +62,5 @@ export async function middleware(request) {
 }
 
 export const config = {
-  matcher: ['/', '/documents', '/prompts'],
+  matcher: ['/', '/documents', '/prompts', '/agents/:path*'],
 };
