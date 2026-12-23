@@ -54,7 +54,12 @@ export default async function DocumentPage({ params }) {
               align-items: center;
               gap: 16px;
             }
-            .doc-page-logo {
+            .doc-page-wrapper .doc-page-logo {
+              display: block;
+              flex: 0 0 auto;
+              margin: 0;
+              padding: 0;
+              max-width: none;
               width: 38px;
               height: 38px;
               background: rgba(255,255,255,0.2);
@@ -67,11 +72,18 @@ export default async function DocumentPage({ params }) {
               color: #fff;
               backdrop-filter: blur(10px);
             }
-            .doc-page-header h1 {
+            /* Hosted document HTML can ship global rules (e.g. h1 { margin }, footer { padding }).
+               Pin every property the wrapper chrome depends on so it can't be overridden. */
+            .doc-page-wrapper .doc-page-header h1 {
+              margin: 0;
+              padding: 0;
+              font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
               font-size: 18px;
               font-weight: 600;
+              line-height: 1.3;
               color: #fff;
               letter-spacing: -0.3px;
+              text-transform: none;
             }
             .doc-page-badge {
               background: #ffffff;
@@ -116,11 +128,21 @@ export default async function DocumentPage({ params }) {
               from { opacity: 0; transform: translateY(20px); }
               to { opacity: 1; transform: translateY(0); }
             }
-            .doc-page-footer {
+            .doc-page-wrapper .doc-page-footer {
+              margin: 0;
+              border: 0;
+              background: none;
               text-align: center;
               padding: 30px;
               color: rgba(255,255,255,0.4);
+              font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
               font-size: 13px;
+              line-height: 1.5;
+            }
+            .doc-page-wrapper .doc-page-footer p {
+              margin: 0;
+              font-size: inherit;
+              color: inherit;
             }
             .doc-page-footer a {
               color: rgba(255,255,255,0.6);
@@ -133,7 +155,9 @@ export default async function DocumentPage({ params }) {
               padding-bottom: 20px;
               border-bottom: 1px solid #eee;
             }
-            .doc-page-meta-item {
+            .doc-page-wrapper .doc-page-meta-item {
+              font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+              line-height: 1.5;
               font-size: 13px;
               color: #888;
             }
